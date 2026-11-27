@@ -247,31 +247,18 @@ class MilestoneCelebrationEngine {
     const ctx = canvas.getContext('2d');
     const c = size / 2;
 
-    // 1. 实心高亮圆形核心：纯粹星钻核心，兼顾粒子点阵质感与笔画清晰度
-    const grad = ctx.createRadialGradient(c, c, 0, c, c, c * 0.85);
+    // 1. 实心高亮发光圆点：颗粒圆润饱满、轮廓清晰
+    const grad = ctx.createRadialGradient(c, c, 0, c, c, c * 0.9);
     grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.95)');
-    grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.65)');
-    grad.addColorStop(0.85, 'rgba(255, 255, 255, 0.15)');
+    grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.96)');
+    grad.addColorStop(0.72, 'rgba(255, 255, 255, 0.55)');
+    grad.addColorStop(0.90, 'rgba(255, 255, 255, 0.12)');
     grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(c, c, c * 0.85, 0, Math.PI * 2);
+    ctx.arc(c, c, c * 0.9, 0, Math.PI * 2);
     ctx.fill();
-
-    // 2. 细腻星钻十字微芒 (强化纯粒子立体星钻质感)
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.beginPath();
-    ctx.moveTo(c, 4);
-    ctx.quadraticCurveTo(c, c, size - 4, c);
-    ctx.quadraticCurveTo(c, c, c, size - 4);
-    ctx.quadraticCurveTo(c, c, 4, c);
-    ctx.quadraticCurveTo(c, c, c, 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
 
     this.digitParticleTexture = new THREE.CanvasTexture(canvas);
     return this.digitParticleTexture;
@@ -463,8 +450,8 @@ class MilestoneCelebrationEngine {
     const imgData = offCtx.getImageData(0, 0, w, h);
     const data = imgData.data;
 
-    // 纯粒子晶格采样：步长 2.3，颗粒分明且边缘清晰，纯正纯粒子特效质感
-    const step = 2.3;
+    // 纯粒子晶格采样：步长 3.0，配合更大的圆点粒子，颗颗分明且边缘清晰
+    const step = 3.0;
     const scaleFactor = 0.88;
 
     const pointsList = [];
@@ -477,20 +464,44 @@ class MilestoneCelebrationEngine {
           const ty = -(y - h / 2) * scaleFactor + 45;
           const tz = (Math.random() - 0.5) * 1.8;
 
-          // 初始凝聚位置：从三维星系深空各角度飞入
+          // 初始凝聚位置：由近及远的全景 3D 纵深粒子流 (近景掠过镜头 + 远景深空奔涌)
           const angle = Math.random() * Math.PI * 2;
-          const dist = 400 + Math.random() * 600;
-          const sx = tx + Math.cos(angle) * dist;
-          const sy = ty + Math.sin(angle) * dist;
-          const sz = (Math.random() - 0.5) * 550;
+          const isNearLayer = Math.random() < 0.48;
+          let sx, sy, sz;
+          if (isNearLayer) {
+            // 近景粒子：分布在镜头前方四周，由近及远汇聚入位
+            const spread = 260 + Math.random() * 580;
+            sx = tx * 1.15 + Math.cos(angle) * spread;
+            sy = ty * 1.15 + Math.sin(angle) * spread * 0.75;
+            sz = 360 + Math.random() * 300; // 360 ~ 660 (靠近 z=710 的摄像机)
+          } else {
+            // 远景粒子：从深空星海由远及近奔涌而来
+            const spread = 320 + Math.random() * 750;
+            sx = tx + Math.cos(angle) * spread;
+            sy = ty + Math.sin(angle) * spread * 0.8;
+            sz = -450 - Math.random() * 950; // -450 ~ -1400
+          }
+
+          // 基于横向位置与随机深度的错峰汇聚时序 (0.0s ~ 0.55s 启动，1.35s ~ 1.85s 完成)
+          const normX = Math.max(0, Math.min(1, x / w));
+          const delay = normX * 0.35 + Math.random() * 0.22;
+          const duration = 1.35 + Math.random() * 0.50;
 
           pointsList.push({
             x: sx,
             y: sy,
             z: sz,
+            sx,
+            sy,
+            sz,
             tx,
             ty,
             tz,
+            delay,
+            duration,
+            swirlRadius: 80 + Math.random() * 200,
+            swirlPhase: angle + Math.random() * Math.PI,
+            swirlTurns: (Math.random() < 0.5 ? 1 : -1) * (1.8 + Math.random() * 2.2),
             vx: 0,
             vy: 0,
             vz: 0,
@@ -510,37 +521,14 @@ class MilestoneCelebrationEngine {
       positions[i * 3 + 1] = pointsList[i].y;
       positions[i * 3 + 2] = pointsList[i].z;
 
-      // 纯粒子高反差星钻色彩配比 (白芯彩晕，轮廓清晰鲜明、通透突出)
-      if (tier === '10k' || tier === 'live') {
-        const r = Math.random();
-        if (r < 0.45) {
-          // 45% 钻石白高亮晶核 (骨骼清晰立体、突出醒目)
-          colorV.setRGB(1.35, 1.35, 1.35);
-        } else if (r < 0.73) {
-          // 28% 澄澈冰钻亮青蓝 (星钻剔透质感)
-          colorV.setRGB(0.70, 1.25, 1.75);
-        } else if (r < 0.93) {
-          // 20% 霓虹赛博电光蓝 (丰富层次与立体粒子感)
-          colorV.setRGB(0.35, 1.05, 1.90);
-        } else {
-          // 7% 水晶高光微芒
-          colorV.setRGB(0.25, 0.85, 1.75);
-        }
+      // 纯净高亮白色系粒子，无其他杂色，仅通过亮度层次体现立体晶格质感
+      const r = Math.random();
+      if (r < 0.45) {
+        colorV.setRGB(1.45, 1.45, 1.45);
+      } else if (r < 0.80) {
+        colorV.setRGB(1.25, 1.25, 1.25);
       } else {
-        const r = Math.random();
-        if (r < 0.45) {
-          // 45% 纯白钻石高亮晶核
-          colorV.setRGB(1.35, 1.35, 1.35);
-        } else if (r < 0.73) {
-          // 28% 晨曦晨光金
-          colorV.setRGB(1.50, 1.40, 0.65);
-        } else if (r < 0.93) {
-          // 20% 璀璨明艳真金
-          colorV.setRGB(1.60, 1.15, 0.25);
-        } else {
-          // 7% 暖金流光微晕
-          colorV.setRGB(1.40, 0.80, 0.15);
-        }
+        colorV.setRGB(1.05, 1.05, 1.05);
       }
 
       colors[i * 3 + 0] = colorV.r;
@@ -553,7 +541,7 @@ class MilestoneCelebrationEngine {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const material = new THREE.PointsMaterial({
-      size: 5.4, // 精确适中的粒子直径，呈现极致璀璨且清晰可辨的纯粒子星钻点阵
+      size: 8.6, // 增大单个圆点尺寸，呈现饱满亮眼的纯白粒子点阵
       map: this.getOrCreateDigitParticleTexture(),
       vertexColors: true,
       blending: THREE.AdditiveBlending,
@@ -733,7 +721,7 @@ class MilestoneCelebrationEngine {
     this.hasRevealedTitle = true;
 
     this.overlay.classList.add('stage-revealed');
-    this.cameraShake = 14;
+    this.cameraShake = 0;
 
     // 3D 冲击波环激活
     if (this.shockwaveMesh) {
@@ -1027,7 +1015,6 @@ class MilestoneCelebrationEngine {
     }
 
     if (!isSubBurst) {
-      this.cameraShake = Math.max(this.cameraShake, 4.5);
       this.playExplosionSound();
     }
   }
@@ -1212,78 +1199,58 @@ class MilestoneCelebrationEngine {
     let spinAngleX = 0;
     let scaleVal = 1.0;
 
-    if (t < 1.4) {
-      // 【阶段 1】：数字从 0 滚入加进来 (0.0s - 1.4s)
-      const progress = Math.min(1, t / 1.3);
-      scaleVal = 0.82 + progress * 0.18;
-      // 摄像机镜头缓缓推近
-      this.camera.position.z = 740 - progress * 40;
-    } else if (t >= 1.4 && t < 2.5) {
-      // 【阶段 2】：整个数字在 3D 空间翻转 360 度 (1.4s - 2.5s)
-      const spinProgress = (t - 1.4) / 1.1; // 0 -> 1
-
-      // 围绕 Y 轴完成 360 度 (2*PI) 旋转翻转
-      spinAngleY = Math.sin(spinProgress * Math.PI / 2) * Math.PI * 2;
-      spinAngleX = Math.sin(spinProgress * Math.PI) * 0.35;
-
-      // 摄像机特写推近到 Z=620，震撼感拉满！
-      this.camera.position.z = 700 - Math.sin(spinProgress * Math.PI) * 90;
-      scaleVal = 1.0 + Math.sin(spinProgress * Math.PI) * 0.18;
+    if (t < 2.4) {
+      // 【阶段 1 & 2】：由近及远粒子 360 度炫酷旋转汇聚 + 电影级推进视角 (0.0s - 2.4s)
+      const progress = Math.min(1, t / 2.4);
+      const easeCam = 1 - Math.pow(1 - progress, 3);
+      spinAngleY = (1 - easeCam) * Math.PI * 2;
+      spinAngleX = Math.sin(progress * Math.PI) * 0.28;
+      scaleVal = 1.12 - 0.12 * easeCam;
+      this.camera.position.z = 840 - easeCam * 130;
+      this.digitGroup.position.set(0, 0, 0);
     } else {
-      // 【阶段 3 & 4】：定格与微幅宏伟呼吸悬浮
+      // 【阶段 3 & 4】：组成后轻微柔和上下晃动，保持粒子清晰锐利
       spinAngleY = 0;
       spinAngleX = 0;
       scaleVal = 1.0;
       this.camera.position.z = 710;
+      this.digitGroup.position.set(0, Math.sin((t - 2.4) * 1.8) * 6, 0);
     }
 
-    // 应用 3D 群组空间旋转
+    // 应用 3D 群组空间姿态
     this.digitGroup.rotation.y = spinAngleY;
     this.digitGroup.rotation.x = spinAngleX;
     this.digitGroup.scale.set(scaleVal, scaleVal, scaleVal);
-
-    // 阶段 3 & 4：整组数字平滑悬浮呼吸，保证单个粒子坐标 100% 锁死定格，无任何独立抖动模糊与毛刺
-    if (t >= 2.5) {
-      this.digitGroup.position.y = Math.sin((t - 2.5) * 1.5) * 5;
-      this.digitGroup.position.x = Math.cos((t - 2.5) * 1.1) * 2.5;
-    } else {
-      this.digitGroup.position.y = 0;
-      this.digitGroup.position.x = 0;
-    }
-
-    // 电影级镜头微震动衰减
-    if (this.cameraShake > 0.05) {
-      this.camera.position.x = (Math.random() - 0.5) * this.cameraShake;
-      this.camera.position.y = (Math.random() - 0.5) * this.cameraShake;
-      this.cameraShake *= 0.86;
-    } else {
-      this.camera.position.x = 0;
-      this.camera.position.y = 0;
-      this.cameraShake = 0;
-    }
+    this.camera.position.x = 0;
+    this.camera.position.y = 0;
 
     for (let i = 0; i < count; i++) {
       const p = this.digitParticleData[i];
 
       if (!p.isDispersing) {
-        // 弹簧阻尼飞入与吸附
-        const dx = p.tx - p.x;
-        const dy = p.ty - p.y;
-        const dz = p.tz - p.z;
+        if (t <= p.delay) {
+          p.x = p.sx;
+          p.y = p.sy;
+          p.z = p.sz;
+        } else {
+          const localT = Math.min(1, (t - p.delay) / p.duration);
+          if (localT >= 1) {
+            p.x = p.tx;
+            p.y = p.ty;
+            p.z = p.tz;
+          } else {
+            // easeOutQuart 实现先疾驰后精准磁吸定格的震撼节奏
+            const ease = 1 - Math.pow(1 - localT, 4);
+            const swirlDecay = Math.pow(1 - ease, 1.35);
+            const swirlAngle = p.swirlPhase + localT * Math.PI * 2 * p.swirlTurns;
+            const offsetR = p.swirlRadius * swirlDecay;
 
-        p.vx += dx * 0.095;
-        p.vy += dy * 0.095;
-        p.vz += dz * 0.095;
+            p.x = p.sx + (p.tx - p.sx) * ease + Math.cos(swirlAngle) * offsetR;
+            p.y = p.sy + (p.ty - p.sy) * ease + Math.sin(swirlAngle) * offsetR * 0.65;
+            p.z = p.sz + (p.tz - p.sz) * ease;
+          }
+        }
 
-        p.vx *= 0.78;
-        p.vy *= 0.78;
-        p.vz *= 0.78;
-
-        p.x += p.vx;
-        p.y += p.vy;
-        p.z += p.vz;
-
-        // 彻底移除独立随机抖动，每个粒子精确定位在目标晶格上，字迹刀锋般锐利、清晰突出
         positions[i * 3 + 0] = p.x;
         positions[i * 3 + 1] = p.y;
         positions[i * 3 + 2] = p.z;
