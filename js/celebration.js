@@ -78,6 +78,8 @@ class MilestoneCelebrationEngine {
     this.currentTier = '10k';
     this.currentMilestone = null;
     this.autoCloseTimer = null;
+    this.fireworkInterval = null;
+    this.cameraShake = 0;
     this.hasRevealedTitle = false;
 
     // 滚动数字状态
@@ -670,14 +672,15 @@ class MilestoneCelebrationEngine {
     this.overlay.classList.add('active');
     this.overlay.classList.add(`theme-${this.currentTier}`);
 
-    // 自动轻柔退出定时器 (7.5秒后自动关闭，期间点击任意位置亦可立即关闭)
+    // 清理旧定时器
     if (this.autoCloseTimer) {
       clearTimeout(this.autoCloseTimer);
       this.autoCloseTimer = null;
     }
-    this.autoCloseTimer = setTimeout(() => {
-      this.close();
-    }, 7500);
+    if (this.fireworkInterval) {
+      clearInterval(this.fireworkInterval);
+      this.fireworkInterval = null;
+    }
 
     // 文本更新
     const mainTitleEl = document.getElementById('celebrationMainTitle');
@@ -699,6 +702,7 @@ class MilestoneCelebrationEngine {
     this.buildConfetti();
     this.fireworkRockets = [];
     this.fireworkSparks = [];
+    this.cameraShake = 0;
 
     // 重置 3D 摄像机与冲击波
     this.camera.position.set(0, 0, 720);
@@ -715,11 +719,10 @@ class MilestoneCelebrationEngine {
     if (this.animFrameId) cancelAnimationFrame(this.animFrameId);
     this.renderLoop();
 
-    // 12秒自动防打扰退出
-    if (this.autoCloseTimer) clearTimeout(this.autoCloseTimer);
+    // 升级为 18 秒电影级烟花盛典自动优雅退场（期间点击任意位置可随时关闭）
     this.autoCloseTimer = setTimeout(() => {
       if (this.isActive) this.close();
-    }, 12000);
+    }, 18000);
   }
 
   /**
@@ -730,6 +733,7 @@ class MilestoneCelebrationEngine {
     this.hasRevealedTitle = true;
 
     this.overlay.classList.add('stage-revealed');
+    this.cameraShake = 14;
 
     // 3D 冲击波环激活
     if (this.shockwaveMesh) {
@@ -752,6 +756,10 @@ class MilestoneCelebrationEngine {
     if (this.autoCloseTimer) {
       clearTimeout(this.autoCloseTimer);
       this.autoCloseTimer = null;
+    }
+    if (this.fireworkInterval) {
+      clearInterval(this.fireworkInterval);
+      this.fireworkInterval = null;
     }
 
     // 纯数字粒子向全 3D 空间爆散
@@ -781,38 +789,79 @@ class MilestoneCelebrationEngine {
   }
 
   /**
-   * 3D 真立体空间烟花发射
+   * 3D 现代立体空间烟花盛宴编排 (多花型齐射 + 纵深交错)
    */
   scheduleContinuousFireworks() {
-    // 立即多方位立体打出 4 枚高空礼炮
-    this.launchFirework(-280, 160, -80);
-    this.launchFirework(280, 160, -80);
-    this.launchFirework(-140, 220, 40);
-    this.launchFirework(140, 220, 40);
+    if (this.fireworkInterval) {
+      clearInterval(this.fireworkInterval);
+      this.fireworkInterval = null;
+    }
 
-    const interval = setInterval(() => {
-      if (!this.isActive) {
-        clearInterval(interval);
+    // 揭晓瞬间：6 发左右对称 + 前后纵深礼炮齐射点燃全场
+    const openingSalvo = [
+      [-320, 170, -60, 'saturn'],
+      [320, 170, -60, 'saturn'],
+      [-180, 230, 50, 'chrysanthemum'],
+      [180, 230, 50, 'chrysanthemum'],
+      [0, 260, -110, 'cluster'],
+      [0, 140, 80, 'willow']
+    ];
+    openingSalvo.forEach(([x, y, z, pattern], idx) => {
+      setTimeout(() => {
+        if (this.isActive) this.launchFirework(x, y, z, pattern);
+      }, idx * 70);
+    });
+
+    const patterns = ['chrysanthemum', 'saturn', 'willow', 'cluster'];
+    let tick = 0;
+
+    this.fireworkInterval = setInterval(() => {
+      // 15.8s 后停止新发射，让最后几朵烟花在 18s 退场前完整绽放凋零
+      if (!this.isActive || this.currentTime >= 15.8) {
+        clearInterval(this.fireworkInterval);
+        this.fireworkInterval = null;
         return;
       }
-      const tx = (Math.random() - 0.5) * 650;
-      const ty = 100 + Math.random() * 220;
-      const tz = (Math.random() - 0.5) * 350;
-      this.launchFirework(tx, ty, tz);
-    }, 550);
+
+      tick++;
+      const pattern = patterns[tick % patterns.length];
+
+      // 每 3 拍触发一次双发对称齐射，营造现代烟花秀节奏感
+      if (tick % 3 === 0) {
+        const spanX = 180 + Math.random() * 190;
+        const ty = 130 + Math.random() * 150;
+        const tz = (Math.random() - 0.5) * 240;
+        this.launchFirework(-spanX, ty, tz, pattern);
+        this.launchFirework(spanX, ty + (Math.random() - 0.5) * 40, tz, pattern);
+      } else {
+        const tx = (Math.random() - 0.5) * 720;
+        const ty = 110 + Math.random() * 210;
+        const tz = (Math.random() - 0.5) * 340;
+        this.launchFirework(tx, ty, tz, pattern);
+      }
+    }, 420);
   }
 
-  launchFirework(targetX, targetY, targetZ) {
-    const startX = targetX + (Math.random() - 0.5) * 120;
-    const startY = -400;
-    const startZ = targetZ + (Math.random() - 0.5) * 120;
+  getFireworkPalette() {
+    const palettes = this.currentTier === '10k'
+      ? [
+          [0xffffff, 0xbae6fd, 0x38bdf8, 0x00f5d4, 0xfbbf24],
+          [0x00f5d4, 0x38bdf8, 0x818cf8, 0xe0f2fe],
+          [0xfbbf24, 0xfef08a, 0xffffff, 0x38bdf8]
+        ]
+      : [
+          [0xfbbf24, 0xf59e0b, 0xfb7185, 0xa855f7, 0xffffff],
+          [0x00f5d4, 0xa855f7, 0xec4899, 0xfef08a],
+          [0xfbbf24, 0xfef08a, 0xf43f5e, 0xffffff]
+        ];
+    return palettes[Math.floor(Math.random() * palettes.length)];
+  }
 
-    let palette;
-    if (this.currentTier === '10k') {
-      palette = [0xffffff, 0xbae6fd, 0x38bdf8, 0xfbbf24];
-    } else {
-      palette = [0xfbbf24, 0xf59e0b, 0xec4899, 0xf43f5e, 0xa855f7];
-    }
+  launchFirework(targetX, targetY, targetZ, pattern = null) {
+    const startX = targetX + (Math.random() - 0.5) * 140;
+    const startY = -420;
+    const startZ = targetZ + (Math.random() - 0.5) * 100;
+    const patterns = ['chrysanthemum', 'saturn', 'willow', 'cluster'];
 
     this.fireworkRockets.push({
       x: startX,
@@ -821,38 +870,166 @@ class MilestoneCelebrationEngine {
       targetX,
       targetY,
       targetZ,
-      speed: 15 + Math.random() * 4,
-      palette
+      speed: 17 + Math.random() * 5,
+      palette: this.getFireworkPalette(),
+      pattern: pattern || patterns[Math.floor(Math.random() * patterns.length)]
     });
 
     this.playRocketSound();
   }
 
-  explodeFirework(x, y, z, palette) {
-    const sparkCount = 85 + Math.floor(Math.random() * 45);
-    for (let i = 0; i < sparkCount; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 2 - 1);
-      const speed = 3 + Math.random() * 7.5;
+  /**
+   * 向烟花粒子池安全追加粒子 (带总量上限保护以维持 60FPS)
+   */
+  pushSpark(spark) {
+    if (this.fireworkSparks.length >= 4600) return;
+    this.fireworkSparks.push(spark);
+  }
 
-      const colorHex = palette[Math.floor(Math.random() * palette.length)];
+  explodeFirework(x, y, z, palette, pattern = 'chrysanthemum', isSubBurst = false) {
+    const pickColor = () => palette[Math.floor(Math.random() * palette.length)];
 
-      this.fireworkSparks.push({
-        x,
-        y,
-        z,
-        vx: speed * Math.sin(phi) * Math.cos(theta),
-        vy: speed * Math.sin(phi) * Math.sin(theta),
-        vz: speed * Math.cos(phi),
-        gravity: 0.06,
-        friction: 0.965,
-        alpha: 1,
-        decay: 0.013 + Math.random() * 0.016,
-        colorHex
-      });
+    // 爆裂中心瞬态核心闪光粒子
+    if (!isSubBurst) {
+      for (let i = 0; i < 14; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.random() * 2 - 1);
+        const speed = 1.2 + Math.random() * 2.2;
+        this.pushSpark({
+          x, y, z,
+          vx: speed * Math.sin(phi) * Math.cos(theta),
+          vy: speed * Math.sin(phi) * Math.sin(theta),
+          vz: speed * Math.cos(phi),
+          gravity: 0.01,
+          friction: 0.92,
+          alpha: 1,
+          decay: 0.045,
+          colorHex: 0xffffff,
+          isCore: true,
+          twinkle: false,
+          hasTrail: false
+        });
+      }
     }
 
-    this.playExplosionSound();
+    if (pattern === 'saturn') {
+      // 3D 倾斜土星光环 + 中心星核
+      const tiltX = (Math.random() - 0.5) * 1.1;
+      const tiltZ = (Math.random() - 0.5) * 1.1;
+      const cosX = Math.cos(tiltX), sinX = Math.sin(tiltX);
+      const cosZ = Math.cos(tiltZ), sinZ = Math.sin(tiltZ);
+      const ringColor = palette[0];
+      const coreColor = palette[palette.length - 1];
+
+      const ringCount = 64;
+      for (let i = 0; i < ringCount; i++) {
+        const angle = (i / ringCount) * Math.PI * 2;
+        const speed = 7.2 + Math.random() * 1.1;
+        const vx0 = Math.cos(angle) * speed;
+        const vy0 = 0;
+        const vz0 = Math.sin(angle) * speed;
+
+        // 应用 3D 旋转矩阵
+        const y1 = vy0 * cosX - vz0 * sinX;
+        const z1 = vy0 * sinX + vz0 * cosX;
+        const x2 = vx0 * cosZ - y1 * sinZ;
+        const y2 = vx0 * sinZ + y1 * cosZ;
+
+        this.pushSpark({
+          x, y, z,
+          vx: x2, vy: y2, vz: z1,
+          gravity: 0.035,
+          friction: 0.96,
+          alpha: 1,
+          decay: 0.014 + Math.random() * 0.008,
+          colorHex: i % 4 === 0 ? 0xffffff : ringColor,
+          isCore: true,
+          twinkle: true,
+          hasTrail: i % 2 === 0
+        });
+      }
+
+      for (let i = 0; i < 45; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.random() * 2 - 1);
+        const speed = 2.0 + Math.random() * 3.5;
+        this.pushSpark({
+          x, y, z,
+          vx: speed * Math.sin(phi) * Math.cos(theta),
+          vy: speed * Math.sin(phi) * Math.sin(theta),
+          vz: speed * Math.cos(phi),
+          gravity: 0.04,
+          friction: 0.955,
+          alpha: 1,
+          decay: 0.018 + Math.random() * 0.01,
+          colorHex: coreColor,
+          isCore: false,
+          twinkle: true,
+          hasTrail: false
+        });
+      }
+    } else if (pattern === 'willow') {
+      // 香槟金垂丝瀑布：低初速、长拖尾、缓慢优雅下坠
+      const sparkCount = 95;
+      for (let i = 0; i < sparkCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.random() * 2 - 1);
+        const speed = 2.6 + Math.random() * 4.8;
+        this.pushSpark({
+          x, y, z,
+          vx: speed * Math.sin(phi) * Math.cos(theta),
+          vy: speed * Math.sin(phi) * Math.sin(theta) + 1.2,
+          vz: speed * Math.cos(phi),
+          gravity: 0.075,
+          friction: 0.975,
+          alpha: 1,
+          decay: 0.009 + Math.random() * 0.007,
+          colorHex: i % 3 === 0 ? 0xfef08a : 0xfbbf24,
+          isCore: i % 3 === 0,
+          twinkle: true,
+          hasTrail: i % 2 === 0
+        });
+      }
+    } else {
+      // 'chrysanthemum' 双层菊花 或 'cluster' 二次爆裂千轮菊
+      const outerCount = isSubBurst ? 22 : 105;
+      const innerColor = palette[0];
+      const outerColor = palette[1 % palette.length];
+
+      for (let i = 0; i < outerCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.random() * 2 - 1);
+        const isInnerLayer = !isSubBurst && i < 35;
+        const speed = isSubBurst
+          ? (2.2 + Math.random() * 3.2)
+          : (isInnerLayer ? (2.5 + Math.random() * 3.2) : (5.5 + Math.random() * 5.2));
+
+        const canSubBurst = !isSubBurst && pattern === 'cluster' && i >= 35 && i % 9 === 0;
+
+        this.pushSpark({
+          x, y, z,
+          vx: speed * Math.sin(phi) * Math.cos(theta),
+          vy: speed * Math.sin(phi) * Math.sin(theta),
+          vz: speed * Math.cos(phi),
+          gravity: isSubBurst ? 0.05 : 0.052,
+          friction: 0.962,
+          alpha: 1,
+          decay: isSubBurst ? (0.024 + Math.random() * 0.012) : (0.011 + Math.random() * 0.01),
+          colorHex: isInnerLayer ? innerColor : (i % 5 === 0 ? pickColor() : outerColor),
+          isCore: !isSubBurst && (i % 3 === 0),
+          twinkle: true,
+          hasTrail: !isSubBurst && !isInnerLayer && (i % 2 === 0),
+          subBurstDelay: canSubBurst ? (0.38 + Math.random() * 0.22) : 0,
+          subBurstAge: 0,
+          palette
+        });
+      }
+    }
+
+    if (!isSubBurst) {
+      this.cameraShake = Math.max(this.cameraShake, 4.5);
+      this.playExplosionSound();
+    }
   }
 
   /**
@@ -1074,6 +1251,17 @@ class MilestoneCelebrationEngine {
       this.digitGroup.position.x = 0;
     }
 
+    // 电影级镜头微震动衰减
+    if (this.cameraShake > 0.05) {
+      this.camera.position.x = (Math.random() - 0.5) * this.cameraShake;
+      this.camera.position.y = (Math.random() - 0.5) * this.cameraShake;
+      this.cameraShake *= 0.86;
+    } else {
+      this.camera.position.x = 0;
+      this.camera.position.y = 0;
+      this.cameraShake = 0;
+    }
+
     for (let i = 0; i < count; i++) {
       const p = this.digitParticleData[i];
 
@@ -1133,10 +1321,10 @@ class MilestoneCelebrationEngine {
   }
 
   /**
-   * 更新 3D 空间立体烟花
+   * 更新 3D 空间立体烟花 (火箭尾迹 + 双层流光拖尾 + 二次爆裂 + 闪烁星屑)
    */
   updateFireworks() {
-    // 1. 更新发射火箭
+    // 1. 更新发射火箭并生成升空光束尾迹
     for (let i = this.fireworkRockets.length - 1; i >= 0; i--) {
       const r = this.fireworkRockets[i];
       const dx = r.targetX - r.x;
@@ -1145,17 +1333,40 @@ class MilestoneCelebrationEngine {
       const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
       if (dist < r.speed || r.y >= r.targetY) {
-        this.explodeFirework(r.targetX, r.targetY, r.targetZ, r.palette);
+        this.explodeFirework(r.targetX, r.targetY, r.targetZ, r.palette, r.pattern, false);
         this.fireworkRockets.splice(i, 1);
         continue;
       }
 
-      r.x += (dx / dist) * r.speed;
-      r.y += (dy / dist) * r.speed;
-      r.z += (dz / dist) * r.speed;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const nz = dz / dist;
+      r.x += nx * r.speed;
+      r.y += ny * r.speed;
+      r.z += nz * r.speed;
+
+      // 喷射火箭尾迹火花
+      for (let k = 0; k < 2; k++) {
+        this.pushSpark({
+          x: r.x + (Math.random() - 0.5) * 3,
+          y: r.y + (Math.random() - 0.5) * 3,
+          z: r.z + (Math.random() - 0.5) * 3,
+          vx: -nx * 1.8 + (Math.random() - 0.5) * 1.4,
+          vy: -ny * 1.8 + (Math.random() - 0.5) * 1.4,
+          vz: -nz * 1.8 + (Math.random() - 0.5) * 1.4,
+          gravity: 0.02,
+          friction: 0.92,
+          alpha: 0.9,
+          decay: 0.055 + Math.random() * 0.03,
+          colorHex: k === 0 ? 0xffffff : r.palette[0],
+          isCore: false,
+          twinkle: false,
+          hasTrail: false
+        });
+      }
     }
 
-    // 2. 更新爆裂火花
+    // 2. 更新爆裂火花、动态拖尾与二次爆裂
     while (this.fireworkGroup.children.length > 0) {
       const obj = this.fireworkGroup.children[0];
       if (obj.geometry) obj.geometry.dispose();
@@ -1164,58 +1375,120 @@ class MilestoneCelebrationEngine {
     }
 
     const liveSparks = [];
+    const newTrails = [];
+    const frameDt = 1 / 60;
+
     for (let i = 0; i < this.fireworkSparks.length; i++) {
       const s = this.fireworkSparks[i];
       s.vx *= s.friction;
       s.vy *= s.friction;
       s.vz *= s.friction;
-      s.vy -= s.gravity; // 3D 重力下落
+      s.vy -= s.gravity;
 
       s.x += s.vx;
       s.y += s.vy;
       s.z += s.vz;
       s.alpha -= s.decay;
 
+      // 触发二次爆裂 (千轮菊)
+      if (s.subBurstDelay > 0) {
+        s.subBurstAge += frameDt;
+        if (s.subBurstAge >= s.subBurstDelay) {
+          s.subBurstDelay = 0;
+          this.explodeFirework(s.x, s.y, s.z, s.palette, 'chrysanthemum', true);
+        }
+      }
+
+      // 飞行流光残影
+      if (s.hasTrail && s.alpha > 0.35 && Math.random() < 0.45 && this.fireworkSparks.length + newTrails.length < 4600) {
+        newTrails.push({
+          x: s.x,
+          y: s.y,
+          z: s.z,
+          vx: s.vx * 0.15,
+          vy: s.vy * 0.15,
+          vz: s.vz * 0.15,
+          gravity: 0.015,
+          friction: 0.9,
+          alpha: s.alpha * 0.65,
+          decay: 0.045,
+          colorHex: s.colorHex,
+          isCore: false,
+          twinkle: false,
+          hasTrail: false
+        });
+      }
+
       if (s.alpha > 0.02) {
         liveSparks.push(s);
       }
     }
+
+    for (let i = 0; i < newTrails.length; i++) {
+      liveSparks.push(newTrails[i]);
+    }
     this.fireworkSparks = liveSparks;
 
-    if (liveSparks.length > 0) {
-      const count = liveSparks.length;
-      const positions = new Float32Array(count * 3);
-      const colors = new Float32Array(count * 3);
-      const colorV = new THREE.Color();
+    // 3. 分两层渲染：高亮核心层(含升空火箭弹头) + 细腻流光拖尾层
+    const coreList = [];
+    const trailList = [];
 
-      for (let i = 0; i < count; i++) {
-        const s = liveSparks[i];
-        positions[i * 3 + 0] = s.x;
-        positions[i * 3 + 1] = s.y;
-        positions[i * 3 + 2] = s.z;
+    for (let i = 0; i < this.fireworkRockets.length; i++) {
+      const r = this.fireworkRockets[i];
+      coreList.push({ x: r.x, y: r.y, z: r.z, alpha: 1.0, colorHex: 0xffffff, twinkle: false });
+    }
+    for (let i = 0; i < liveSparks.length; i++) {
+      const s = liveSparks[i];
+      if (s.isCore) coreList.push(s);
+      else trailList.push(s);
+    }
 
-        colorV.setHex(s.colorHex);
-        colors[i * 3 + 0] = colorV.r * s.alpha;
-        colors[i * 3 + 1] = colorV.g * s.alpha;
-        colors[i * 3 + 2] = colorV.b * s.alpha;
+    this.renderSparkBatch(coreList, 6.8);
+    this.renderSparkBatch(trailList, 3.0);
+  }
+
+  /**
+   * 批量构建并渲染一组烟花粒子
+   */
+  renderSparkBatch(list, pointSize) {
+    if (!list.length) return;
+    const count = list.length;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const colorV = new THREE.Color();
+
+    for (let i = 0; i < count; i++) {
+      const s = list[i];
+      positions[i * 3 + 0] = s.x;
+      positions[i * 3 + 1] = s.y;
+      positions[i * 3 + 2] = s.z;
+
+      let brightness = s.alpha;
+      if (s.twinkle && s.alpha < 0.65) {
+        brightness *= 0.55 + 0.45 * Math.sin(this.currentTime * 28 + i * 1.7);
       }
 
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-      const mat = new THREE.PointsMaterial({
-        size: 3.8,
-        map: this.getOrCreateParticleTexture(),
-        vertexColors: true,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false
-      });
-
-      const sparkPoints = new THREE.Points(geo, mat);
-      this.fireworkGroup.add(sparkPoints);
+      colorV.setHex(s.colorHex);
+      colors[i * 3 + 0] = colorV.r * brightness;
+      colors[i * 3 + 1] = colorV.g * brightness;
+      colors[i * 3 + 2] = colorV.b * brightness;
     }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const mat = new THREE.PointsMaterial({
+      size: pointSize,
+      map: this.getOrCreateParticleTexture(),
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false
+    });
+
+    const sparkPoints = new THREE.Points(geo, mat);
+    this.fireworkGroup.add(sparkPoints);
   }
 
   /**

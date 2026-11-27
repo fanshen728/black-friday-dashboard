@@ -31,10 +31,10 @@ class DataService {
     // 真实后端接口基础配置
     this.apiBaseUrl = 'https://amsbff.admin.aosom.com/platform/oms/saleOrderBoard/statistics';
 
-    // 默认今日实时时间范围 (UTC 今日 00:00:00 至次日 00:00:00)
-    const todayRange = this.getTodayTimeRange();
-    this.payTimeBegin = todayRange.payTimeBegin;
-    this.payTimeEnd = todayRange.payTimeEnd;
+    // 默认时间范围：若 URL 携带 ?date=YYYY-MM-DD 则优先使用该日期，否则使用今日实时 (UTC 00:00:00 至次日 00:00:00)
+    const defaultRange = this.getDefaultTimeRange();
+    this.payTimeBegin = defaultRange.payTimeBegin;
+    this.payTimeEnd = defaultRange.payTimeEnd;
 
     this.isUsingRealApi = false;
     this.lastFetchTime = null;
@@ -58,6 +58,45 @@ class DataService {
   }
 
   /**
+   * 从当前页面 URL 解析 ?date=YYYY-MM-DD 参数
+   * @returns {string|null}
+   */
+  getUrlDateParam() {
+    try {
+      if (typeof window === 'undefined' || !window.location) return null;
+      const params = new URLSearchParams(window.location.search);
+      const dateStr = (params.get('date') || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+
+      const [year, month, day] = dateStr.split('-').map(Number);
+      const parsed = new Date(Date.UTC(year, month - 1, day));
+      if (
+        parsed.getUTCFullYear() !== year ||
+        parsed.getUTCMonth() !== month - 1 ||
+        parsed.getUTCDate() !== day
+      ) {
+        return null;
+      }
+      return dateStr;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * 根据指定日期 (YYYY-MM-DD) 生成当日 UTC 时间范围 (当日 00:00:00 至次日 00:00:00)
+   */
+  getDateTimeRange(dateStr) {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const begin = new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
+    const end = new Date(Date.UTC(year, month - 1, day + 1, 0, 0, 0));
+    return {
+      payTimeBegin: this.formatUtcDateTime(begin),
+      payTimeEnd: this.formatUtcDateTime(end)
+    };
+  }
+
+  /**
    * 生成今日实时时间范围 (严格基于 UTC)：
    * 起始时间：今日 00:00:00 UTC
    * 截止时间：次日 00:00:00 UTC
@@ -73,6 +112,10 @@ class DataService {
   }
 
   getDefaultTimeRange() {
+    const urlDate = this.getUrlDateParam();
+    if (urlDate) {
+      return this.getDateTimeRange(urlDate);
+    }
     return this.getTodayTimeRange();
   }
 
@@ -285,7 +328,6 @@ class DataService {
 
     const amsAov = amsTotalOrders > 0 ? (amsTotalSales / amsTotalOrders) : 0;
     const amsConversion = amsTotalOrders > 0 ? (amsWeightedConvSum / amsTotalOrders) : 0;
-    const hourlyRunRate = Math.round(amsTotalSales * 0.142);
 
     return {
       timestamp: new Date(),
@@ -301,7 +343,6 @@ class DataService {
       amsTotalOrders,
       amsAov,
       amsConversion,
-      hourlyRunRate,
       leadingStore: {
         storeName: leadingStore.storeName,
         sales: leadingStore.storeSales

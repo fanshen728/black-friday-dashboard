@@ -31,7 +31,6 @@ const I18N_TRANSLATIONS = {
     liveMomentumTitle: '实时营收增速分析 (累积美元)',
     accumulatedRevenue: '全站累计总营收',
     leadingStore: '领跑最高店铺',
-    combinedRunRate: '最近一小时综合营收',
     singleStoreRevenue: '单店营收',
 
     // Section 3: 店铺概览 (NETWORK OVERVIEW)
@@ -98,7 +97,6 @@ const I18N_TRANSLATIONS = {
     liveMomentumTitle: 'Real-Time Revenue Growth Velocity (Accumulated USD)',
     accumulatedRevenue: 'ACCUMULATED REVENUE',
     leadingStore: 'LEADING STORE',
-    combinedRunRate: 'COMBINED RUN-RATE',
     singleStoreRevenue: 'Store Revenue',
 
     // Section 3: Network Overview

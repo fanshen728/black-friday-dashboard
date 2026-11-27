@@ -3,7 +3,7 @@
  * 职责：
  * 1. 实时时间刷新与在线监控
  * 2. 顶部核心数据区 (全店铺营收、全店铺订单量、全店铺客单价、全店铺转化率)
- * 3. 中部动量区统计 (总营收、最高收入店铺、最近一小时预估)
+ * 3. 中部动量区统计 (总营收、最高收入店铺)
  * 4. 4大店铺独立卡片区 (订单量、营收总额、市场数量与列表、品牌/泛欧标记)
  * 5. 业务线切换驱动 (全站 / 品牌站 / 泛欧站) 联动图表与详细报表表格
  */
@@ -225,12 +225,6 @@ class DashboardController {
     }
     if (leadingStoreRevEl && data.leadingStore) {
       leadingStoreRevEl.innerText = `$${formatAmount(data.leadingStore.sales)} USD`;
-    }
-
-    // 最近一小时预估营收
-    const runRateEl = document.getElementById('hourlyRunRateVal');
-    if (runRateEl) {
-      runRateEl.innerText = `$${formatAmount(data.hourlyRunRate)} / hr`;
     }
   }
 
